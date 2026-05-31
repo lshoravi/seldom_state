@@ -663,6 +663,168 @@ mod tests {
         assert!(!app.world().contains_resource::<InBResource>());
     }
 
+    fn never_fires() -> bool {
+        false
+    }
+
+    #[test]
+    fn test_not_inverts_passing_trigger() {
+        let mut app = App::new();
+        app.add_systems(Update, transition::<TestMachine>);
+
+        let machine = StateMachine::<TestMachine>::default()
+            .trans::<StateOne, _>(always.not(), StateTwo);
+        let entity = app.world_mut().spawn((machine, StateOne)).id();
+
+        app.update();
+        assert!(app.world().get::<StateOne>(entity).is_some());
+        assert!(app.world().get::<StateTwo>(entity).is_none());
+    }
+
+    #[test]
+    fn test_not_inverts_failing_trigger() {
+        let mut app = App::new();
+        app.add_systems(Update, transition::<TestMachine>);
+
+        let machine = StateMachine::<TestMachine>::default()
+            .trans::<StateOne, _>(never_fires.not(), StateTwo);
+        let entity = app.world_mut().spawn((machine, StateOne)).id();
+
+        app.update();
+        assert!(app.world().get::<StateOne>(entity).is_none());
+        assert!(app.world().get::<StateTwo>(entity).is_some());
+    }
+
+    #[test]
+    fn test_and_fires_when_both_pass() {
+        let mut app = App::new();
+        app.add_systems(Update, transition::<TestMachine>);
+
+        let machine = StateMachine::<TestMachine>::default()
+            .trans::<StateOne, _>(IntoTrigger::and(always, always), StateTwo);
+        let entity = app.world_mut().spawn((machine, StateOne)).id();
+
+        app.update();
+        assert!(app.world().get::<StateOne>(entity).is_none());
+        assert!(app.world().get::<StateTwo>(entity).is_some());
+    }
+
+    #[test]
+    fn test_and_does_not_fire_when_first_fails() {
+        let mut app = App::new();
+        app.add_systems(Update, transition::<TestMachine>);
+
+        let machine = StateMachine::<TestMachine>::default()
+            .trans::<StateOne, _>(IntoTrigger::and(never_fires, always), StateTwo);
+        let entity = app.world_mut().spawn((machine, StateOne)).id();
+
+        app.update();
+        assert!(app.world().get::<StateOne>(entity).is_some());
+        assert!(app.world().get::<StateTwo>(entity).is_none());
+    }
+
+    #[test]
+    fn test_and_does_not_fire_when_second_fails() {
+        let mut app = App::new();
+        app.add_systems(Update, transition::<TestMachine>);
+
+        let machine = StateMachine::<TestMachine>::default()
+            .trans::<StateOne, _>(IntoTrigger::and(always, never_fires), StateTwo);
+        let entity = app.world_mut().spawn((machine, StateOne)).id();
+
+        app.update();
+        assert!(app.world().get::<StateOne>(entity).is_some());
+        assert!(app.world().get::<StateTwo>(entity).is_none());
+    }
+
+    #[test]
+    fn test_or_fires_when_first_passes() {
+        let mut app = App::new();
+        app.add_systems(Update, transition::<TestMachine>);
+
+        let machine = StateMachine::<TestMachine>::default()
+            .trans::<StateOne, _>(IntoTrigger::or(always, never_fires), StateTwo);
+        let entity = app.world_mut().spawn((machine, StateOne)).id();
+
+        app.update();
+        assert!(app.world().get::<StateOne>(entity).is_none());
+        assert!(app.world().get::<StateTwo>(entity).is_some());
+    }
+
+    #[test]
+    fn test_or_fires_when_second_passes() {
+        let mut app = App::new();
+        app.add_systems(Update, transition::<TestMachine>);
+
+        let machine = StateMachine::<TestMachine>::default()
+            .trans::<StateOne, _>(IntoTrigger::or(never_fires, always), StateTwo);
+        let entity = app.world_mut().spawn((machine, StateOne)).id();
+
+        app.update();
+        assert!(app.world().get::<StateOne>(entity).is_none());
+        assert!(app.world().get::<StateTwo>(entity).is_some());
+    }
+
+    #[test]
+    fn test_or_does_not_fire_when_both_fail() {
+        let mut app = App::new();
+        app.add_systems(Update, transition::<TestMachine>);
+
+        let machine = StateMachine::<TestMachine>::default()
+            .trans::<StateOne, _>(IntoTrigger::or(never_fires, never_fires), StateTwo);
+        let entity = app.world_mut().spawn((machine, StateOne)).id();
+
+        app.update();
+        assert!(app.world().get::<StateOne>(entity).is_some());
+        assert!(app.world().get::<StateTwo>(entity).is_none());
+    }
+
+    #[test]
+    fn test_not_and_chained_combinator() {
+        let mut app = App::new();
+        app.add_systems(Update, transition::<TestMachine>);
+
+        let machine = StateMachine::<TestMachine>::default()
+            .trans::<StateOne, _>(never_fires.not().and(always), StateTwo);
+        let entity = app.world_mut().spawn((machine, StateOne)).id();
+
+        app.update();
+        assert!(app.world().get::<StateOne>(entity).is_none());
+        assert!(app.world().get::<StateTwo>(entity).is_some());
+    }
+
+    #[test]
+    fn test_not_and_chained_combinator_fails_when_second_fails() {
+        let mut app = App::new();
+        app.add_systems(Update, transition::<TestMachine>);
+
+        let machine = StateMachine::<TestMachine>::default()
+            .trans::<StateOne, _>(never_fires.not().and(never_fires), StateTwo);
+        let entity = app.world_mut().spawn((machine, StateOne)).id();
+
+        app.update();
+        assert!(app.world().get::<StateOne>(entity).is_some());
+        assert!(app.world().get::<StateTwo>(entity).is_none());
+    }
+
+    #[test]
+    fn test_and_with_resource_trigger() {
+        let mut app = App::new();
+        app.add_systems(Update, transition::<TestMachine>);
+
+        let machine = StateMachine::<TestMachine>::default()
+            .trans::<StateOne, _>(IntoTrigger::and(always, resource_present), StateTwo);
+        let entity = app.world_mut().spawn((machine, StateOne)).id();
+
+        app.update();
+        assert!(app.world().get::<StateOne>(entity).is_some());
+
+        app.world_mut().insert_resource(SomeResource);
+        app.update();
+        assert!(app.world().get::<StateOne>(entity).is_none());
+        assert!(app.world().get::<StateTwo>(entity).is_some());
+    }
+
     #[test]
     fn test_two_machines_on_one_entity() {
         struct MoveTag;
