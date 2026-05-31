@@ -4,9 +4,11 @@
 use bevy::prelude::*;
 use seldom_state::prelude::*;
 
+struct PlayerAi;
+
 fn main() {
     App::new()
-        .add_plugins((DefaultPlugins, StateMachinePlugin::default()))
+        .add_plugins((DefaultPlugins, StateMachinePlugin::<PlayerAi>::default()))
         .init_resource::<CursorPosition>()
         .add_systems(Startup, init)
         .add_systems(Update, (update_cursor_position, go_to_target))
@@ -19,7 +21,7 @@ fn init(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands.spawn((
         Player,
         Idle,
-        StateMachine::default()
+        StateMachine::<PlayerAi>::default()
             // When the player clicks, go there
             .trans_builder(click, |trans: Trans<AnyState, _>| GoToSelection {
                 speed: 200.,

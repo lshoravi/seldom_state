@@ -171,6 +171,8 @@ mod tests {
 
     use super::*;
 
+    struct TestMachine;
+
     #[derive(Component, Clone)]
     struct StateOne;
     #[derive(Component, Clone)]
@@ -184,9 +186,9 @@ mod tests {
     #[test]
     fn test_triggers() {
         let mut app = App::new();
-        app.add_systems(Update, transition);
+        app.add_systems(Update, transition::<TestMachine>);
 
-        let machine = StateMachine::default()
+        let machine = StateMachine::<TestMachine>::default()
             .trans::<StateOne, _>(always, StateTwo)
             .on_exit::<StateOne>(|commands| commands.commands().insert_resource(SomeResource))
             .on_enter::<StateTwo>(|commands| commands.commands().insert_resource(AnotherResource));
@@ -202,7 +204,7 @@ mod tests {
         );
         assert!(
             app.world().contains_resource::<AnotherResource>(),
-            "exit state triggers should run"
+            "enter state triggers should run"
         );
     }
 }

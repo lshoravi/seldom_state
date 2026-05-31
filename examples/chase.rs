@@ -4,10 +4,11 @@
 use bevy::prelude::*;
 use seldom_state::prelude::*;
 
+struct EnemyAi;
+
 fn main() {
     App::new()
-        .add_plugins((DefaultPlugins, StateMachinePlugin::default()))
-        // This plugin is required for `seldom_state`
+        .add_plugins((DefaultPlugins, StateMachinePlugin::<EnemyAi>::default()))
         .add_systems(Startup, init)
         .add_systems(Update, (follow, move_player))
         .run();
@@ -50,7 +51,7 @@ fn init(mut commands: Commands, asset_server: Res<AssetServer>) {
         Idle,
         // This state machine handles the enemy's transitions. Transitions defined earlier have
         // priority, but triggers after the first accepted one may still be checked.
-        StateMachine::default()
+        StateMachine::<EnemyAi>::default()
             // Add a transition. When they're in `Idle` state, and the `near_player` trigger occurs,
             // switch to this instance of the `Follow` state
             .trans::<Idle, _>(

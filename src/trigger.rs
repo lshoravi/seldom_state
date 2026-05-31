@@ -1,30 +1,22 @@
 //! Triggers are checked to determine whether the machine should transition to a new state. They can
 //! be combined with the `not`, `and`, and `or` combinators. See [`EntityTrigger`].
 
-#[cfg(feature = "leafwing_input")]
-mod input;
-
-use bevy_derive::{Deref, DerefMut};
 use bevy_ecs::{intern::Interned, schedule::ScheduleLabel};
 use either::Either;
-#[cfg(feature = "leafwing_input")]
-pub use input::{
-    action_data, axis_pair, axis_pair_length_bounds, axis_pair_max_length, axis_pair_min_length,
-    axis_pair_rotation_bounds, axis_pair_unbounded, clamped_axis_pair,
-    clamped_axis_pair_length_bounds, clamped_axis_pair_max_length, clamped_axis_pair_min_length,
-    clamped_axis_pair_rotation_bounds, clamped_axis_pair_unbounded, clamped_value,
-    clamped_value_max, clamped_value_min, clamped_value_unbounded, just_pressed, just_released,
-    pressed, value, value_max, value_min, value_unbounded,
-};
-#[cfg(feature = "serde")]
-use serde::{Deserialize, Serialize};
 
 use std::{convert::Infallible, fmt::Debug};
 
 use crate::{prelude::*, set::StateSet};
 
+pub(crate) struct TriggerPlugin;
+
+impl Plugin for TriggerPlugin {
+    fn build(&self, _app: &mut App) {}
+}
+
 pub(crate) fn plug(schedule: Interned<dyn ScheduleLabel>) -> impl Fn(&mut App) {
     move |app| {
+        app.add_plugins(TriggerPlugin);
         app.configure_sets(
             schedule,
             StateSet::RemoveDoneMarkers.after(StateSet::Transition),
@@ -38,9 +30,22 @@ pub(crate) fn plug(schedule: Interned<dyn ScheduleLabel>) -> impl Fn(&mut App) {
 
 /// Wrapper for [`core::convert::Infallible`]. Use for [`EntityTrigger::Err`] if the trigger is
 /// infallible.
-#[derive(Debug, Deref, DerefMut, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Never {
     never: Infallible,
+}
+
+impl std::ops::Deref for Never {
+    type Target = Infallible;
+    fn deref(&self) -> &Self::Target {
+        &self.never
+    }
+}
+
+impl std::ops::DerefMut for Never {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.never
+    }
 }
 
 /// Input requested by a trigger
@@ -64,7 +69,7 @@ impl TriggerIn for In<Entity> {
 pub trait TriggerOut {
     /// Data given to `StateMachine::trans_builder` on a success
     type Ok;
-    /// Data given to `StataMachine::trans_builder` if this trigger fails and is negated
+    /// Data given to `StateMachine::trans_builder` if this trigger fails and is negated
     type Err;
 
     /// Convert `Self` to a `Result`
@@ -105,16 +110,7 @@ impl<Ok, Err> TriggerOut for Result<Ok, Err> {
 /// Conversion trait to turn something into an [`EntityTrigger`].
 ///
 /// Automatically implemented for types that implement [`EntityTrigger`] and certain types that
-/// implement
-/// [`IntoSystem`]. Types that implement [`IntoSystem`] don't automatically implement
-/// [`EntityTrigger`],
-/// so if you want to accept a trigger somewhere, you can accept a generic that implements this
-/// trait instead. Otherwise, the caller will usually have to call `.into_trigger()` when providing
-/// a type that implements [`IntoSystem`].
-///
-/// The `Marker` type param is necessary to implement this trait for systems, to prevent a system
-/// from implementing the same instance of this trait multiple times, since a type may implement
-/// multiple instances of [`IntoSystem`]. It doesn't matter what type `Marker` is set to.
+/// implement [`IntoSystem`].
 pub trait IntoTrigger<Marker>: Sized {
     /// The [`EntityTrigger`] type that this is converted into
     type Trigger: EntityTrigger;
@@ -203,7 +199,7 @@ where
 }
 
 /// Types that implement this may be used in [`StateMachine`]s to transition from one state to
-/// another. Look at an example for implementing this trait, since it can be tricky.
+/// another.
 pub trait EntityTrigger: 'static + Send + Sync {
     /// The trigger's output. See [`TriggerOut`].
     type Out: TriggerOut;
@@ -294,7 +290,6 @@ impl<T: EntityTrigger, U: EntityTrigger> EntityTrigger for AndTrigger<T, U> {
 
     fn init(&mut self, world: &mut World) {
         let Self(t, u) = self;
-
         t.init(world);
         u.init(world);
     }
@@ -327,7 +322,6 @@ impl<T: EntityTrigger, U: EntityTrigger> EntityTrigger for IgnoreAndTrigger<T, U
 
     fn init(&mut self, world: &mut World) {
         let Self(t, u) = self;
-
         t.init(world);
         u.init(world);
     }
@@ -354,7 +348,6 @@ impl<T: EntityTrigger, U: EntityTrigger> EntityTrigger for OrTrigger<T, U> {
 
     fn init(&mut self, world: &mut World) {
         let Self(t, u) = self;
-
         t.init(world);
         u.init(world);
     }
@@ -375,7 +368,6 @@ impl<T: EntityTrigger, U: EntityTrigger> EntityTrigger for OrTrigger<T, U> {
 /// Marker component that represents that the current state has completed. Removed from every entity
 /// each frame after checking triggers. To be used with [`done`].
 #[derive(Component, Debug, Eq, PartialEq, Clone, Copy)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[component(storage = "SparseSet")]
 pub enum Done {
     /// Success variant
